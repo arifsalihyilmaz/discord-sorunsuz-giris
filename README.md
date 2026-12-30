@@ -41,6 +41,9 @@ yalnızca onu kullanan programların trafiğine dokunur.
 4. Kapatmak için simgeye tıklayıp **Çıkış** seçin. Aynı menüden kayıt dosyasını
    da açabilirsiniz.
 
+Simgeyi değiştirmek için `discord_proxy.py` dosyasının yanına `simge.ico`
+adında bir simge dosyası koyun; yoksa Windows'un kalkan simgesi kullanılır.
+
 Windows yeni simgeleri çoğu zaman gizli simgeler bölümüne (saatin solundaki
 `^` oku) koyar; simgeyi oradan görev çubuğuna sürükleyebilirsiniz.
 

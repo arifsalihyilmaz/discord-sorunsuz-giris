@@ -37,6 +37,8 @@ DOH_SERVERS = [
 ]
 DNS_CACHE_SECONDS = 300
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "proxy.log")
+# Ayni klasorde simge.ico varsa bildirim alaninda o gosterilir.
+ICON_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "simge.ico")
 
 # Ilk paketi gonderme yontemleri (denenme sirasiyla):
 #   tcp      : site adinin ortasindan iki TCP paketine bol
@@ -470,6 +472,13 @@ def run_tray():
     user32.CreateWindowExW.restype = wintypes.HWND
     user32.LoadIconW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
     user32.LoadIconW.restype = wintypes.HANDLE
+    user32.LoadImageW.argtypes = [
+        wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+        ctypes.c_int, ctypes.c_int, wintypes.UINT,
+    ]
+    user32.LoadImageW.restype = wintypes.HANDLE
+    user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+    user32.GetSystemMetrics.restype = ctypes.c_int
     user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
     user32.GetMessageW.restype = ctypes.c_int
     user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
@@ -500,6 +509,8 @@ def run_tray():
     MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
     TPM_RIGHTBUTTON, TPM_NONOTIFY, TPM_RETURNCMD = 0x2, 0x80, 0x100
     IDI_APPLICATION, IDI_SHIELD = 32512, 32518
+    IMAGE_ICON, LR_LOADFROMFILE = 1, 0x10
+    SM_CXSMICON, SM_CYSMICON = 49, 50
     CMD_LOG, CMD_QUIT = 1, 2
 
     nid = NOTIFYICONDATAW()
@@ -557,7 +568,20 @@ def run_tray():
     nid.uID = 1
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
     nid.uCallbackMessage = WM_TRAY
-    nid.hIcon = user32.LoadIconW(None, IDI_SHIELD) or user32.LoadIconW(None, IDI_APPLICATION)
+    icon = None
+    if os.path.exists(ICON_FILE):
+        icon = user32.LoadImageW(
+            None, ICON_FILE, IMAGE_ICON,
+            user32.GetSystemMetrics(SM_CXSMICON), user32.GetSystemMetrics(SM_CYSMICON),
+            LR_LOADFROMFILE,
+        )
+        if not icon:
+            log("simge.ico yuklenemedi, varsayilan simge kullaniliyor.")
+    nid.hIcon = (
+        icon
+        or user32.LoadIconW(None, IDI_SHIELD)
+        or user32.LoadIconW(None, IDI_APPLICATION)
+    )
     nid.szTip = APP_NAME
     if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)):
         raise OSError("bildirim alani simgesi eklenemedi")
