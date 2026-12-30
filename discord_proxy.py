@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Surucusuz DPI atlatma proxy'si (sadece Python standart kutuphanesi).
+Discord Sorunsuz Giris - surucusuz DPI atlatma proxy'si
+(sadece Python standart kutuphanesi).
 
 Ne yapar:
   - 127.0.0.1:8881 uzerinde yerel bir proxy acar (HTTP CONNECT ve SOCKS5).
@@ -8,6 +9,9 @@ Ne yapar:
   - TLS baglantisinin ilk paketini (ClientHello) DPI'in site adini
     okuyamayacagi bicimde gonderir. Hangi bicimin ise yaradigini acilista
     kendisi dener ve secer.
+
+Windows'ta pencere acmaz; sag alttaki bildirim alaninda (saatin yaninda)
+bir simge olarak calisir. Simgeye tiklayinca cikis menusu acilir.
 
 Ne yapmaz:
   - Cekirdek surucusu yuklemez, yonetici izni istemez.
@@ -19,6 +23,7 @@ import os
 import socket
 import ssl
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -51,7 +56,11 @@ _ssl_ctx = ssl.create_default_context()
 
 def log(*parts):
     line = time.strftime("%H:%M:%S") + " " + " ".join(str(p) for p in parts)
-    print(line, flush=True)
+    if sys.stdout is not None:          # pythonw ile calisirken konsol yoktur
+        try:
+            print(line, flush=True)
+        except OSError:
+            pass
     try:
         with open(LOG_FILE, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")
@@ -396,18 +405,199 @@ async def choose_mode():
     log("SONUC: hicbir yontem Discord'a ulasamadi.")
 
 
-async def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else LISTEN_PORT
+async def main(port):
     server = await asyncio.start_server(handle, LISTEN_HOST, port)
-    log(f"Proxy calisiyor: {LISTEN_HOST}:{port}  (kapatmak icin bu pencereyi kapatin)")
+    log(f"Proxy calisiyor: {LISTEN_HOST}:{port}")
     log("Python", sys.version.split()[0], sys.platform)
     async with server:
         asyncio.ensure_future(choose_mode())
         await server.serve_forever()
 
 
+# ------------------------------------------- bildirim alani simgesi
+
+APP_NAME = "Discord Sorunsuz Giris"
+_tray_refs = []          # geri cagirma islevleri cop toplayiciya gitmesin
+
+
+def run_tray():
+    """
+    Windows bildirim alaninda (sag alt) bir simge gosterir ve menu olaylarini
+    isler. "Cikis" secilene kadar donmez. Yalnizca ana is parcaciginda cagrilir.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    LRESULT = ctypes.c_ssize_t
+    WNDPROC = ctypes.WINFUNCTYPE(
+        LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+    )
+
+    class WNDCLASSW(ctypes.Structure):
+        _fields_ = [
+            ("style", wintypes.UINT), ("lpfnWndProc", WNDPROC),
+            ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
+            ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HANDLE),
+            ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HANDLE),
+            ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR),
+        ]
+
+    class NOTIFYICONDATAW(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND),
+            ("uID", wintypes.UINT), ("uFlags", wintypes.UINT),
+            ("uCallbackMessage", wintypes.UINT), ("hIcon", wintypes.HANDLE),
+            ("szTip", wintypes.WCHAR * 128), ("dwState", wintypes.DWORD),
+            ("dwStateMask", wintypes.DWORD), ("szInfo", wintypes.WCHAR * 256),
+            ("uVersion", wintypes.UINT), ("szInfoTitle", wintypes.WCHAR * 64),
+            ("dwInfoFlags", wintypes.DWORD), ("guidItem", ctypes.c_byte * 16),
+            ("hBalloonIcon", wintypes.HANDLE),
+        ]
+
+    user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.DefWindowProcW.restype = LRESULT
+    user32.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
+    user32.RegisterClassW.restype = wintypes.ATOM
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        wintypes.HWND, wintypes.HANDLE, wintypes.HINSTANCE, wintypes.LPVOID,
+    ]
+    user32.CreateWindowExW.restype = wintypes.HWND
+    user32.LoadIconW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+    user32.LoadIconW.restype = wintypes.HANDLE
+    user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+    user32.GetMessageW.restype = ctypes.c_int
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.DispatchMessageW.restype = LRESULT
+    user32.PostQuitMessage.argtypes = [ctypes.c_int]
+    user32.CreatePopupMenu.restype = wintypes.HANDLE
+    user32.AppendMenuW.argtypes = [wintypes.HANDLE, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR]
+    user32.DestroyMenu.argtypes = [wintypes.HANDLE]
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.TrackPopupMenu.argtypes = [
+        wintypes.HANDLE, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, wintypes.HWND, ctypes.c_void_p,
+    ]
+    user32.TrackPopupMenu.restype = ctypes.c_int
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
+    shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = wintypes.HINSTANCE
+
+    WM_DESTROY, WM_NULL = 0x0002, 0x0000
+    WM_LBUTTONUP, WM_RBUTTONUP = 0x0202, 0x0205
+    WM_TRAY = 0x8000 + 1
+    NIM_ADD, NIM_DELETE = 0, 2
+    NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
+    MF_STRING, MF_GRAYED, MF_SEPARATOR = 0x0, 0x1, 0x800
+    TPM_RIGHTBUTTON, TPM_NONOTIFY, TPM_RETURNCMD = 0x2, 0x80, 0x100
+    IDI_APPLICATION, IDI_SHIELD = 32512, 32518
+    CMD_LOG, CMD_QUIT = 1, 2
+
+    nid = NOTIFYICONDATAW()
+
+    def show_menu(hwnd):
+        menu = user32.CreatePopupMenu()
+        user32.AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, f"{APP_NAME} (yontem: {MODE})")
+        user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
+        user32.AppendMenuW(menu, MF_STRING, CMD_LOG, "Kayit dosyasini ac")
+        user32.AppendMenuW(menu, MF_STRING, CMD_QUIT, "Cikis")
+        point = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(point))
+        user32.SetForegroundWindow(hwnd)
+        choice = user32.TrackPopupMenu(
+            menu, TPM_RIGHTBUTTON | TPM_NONOTIFY | TPM_RETURNCMD,
+            point.x, point.y, 0, hwnd, None,
+        )
+        user32.PostMessageW(hwnd, WM_NULL, 0, 0)
+        user32.DestroyMenu(menu)
+        if choice == CMD_LOG:
+            try:
+                os.startfile(LOG_FILE)
+            except OSError as exc:
+                log("kayit dosyasi acilamadi:", exc)
+        elif choice == CMD_QUIT:
+            shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(nid))
+            user32.PostQuitMessage(0)
+
+    def wndproc(hwnd, msg, wparam, lparam):
+        if msg == WM_TRAY and (lparam & 0xFFFF) in (WM_LBUTTONUP, WM_RBUTTONUP):
+            show_menu(hwnd)
+            return 0
+        if msg == WM_DESTROY:
+            user32.PostQuitMessage(0)
+            return 0
+        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+    callback = WNDPROC(wndproc)
+    _tray_refs.append(callback)
+    instance = kernel32.GetModuleHandleW(None)
+    window_class = WNDCLASSW()
+    window_class.lpfnWndProc = callback
+    window_class.hInstance = instance
+    window_class.lpszClassName = "DiscordSorunsuzGirisTray"
+    if not user32.RegisterClassW(ctypes.byref(window_class)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    hwnd = user32.CreateWindowExW(
+        0, window_class.lpszClassName, APP_NAME, 0, 0, 0, 0, 0, None, None, instance, None
+    )
+    if not hwnd:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+    nid.hWnd = hwnd
+    nid.uID = 1
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+    nid.uCallbackMessage = WM_TRAY
+    nid.hIcon = user32.LoadIconW(None, IDI_SHIELD) or user32.LoadIconW(None, IDI_APPLICATION)
+    nid.szTip = APP_NAME
+    if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(nid)):
+        raise OSError("bildirim alani simgesi eklenemedi")
+    log("Bildirim alani simgesi eklendi.")
+
+    msg = wintypes.MSG()
+    while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+        user32.TranslateMessage(ctypes.byref(msg))
+        user32.DispatchMessageW(ctypes.byref(msg))
+
+
+def start():
+    numbers = [a for a in sys.argv[1:] if a.isdigit()]
+    port = int(numbers[0]) if numbers else LISTEN_PORT
+    use_tray = sys.platform == "win32" and "--konsol" not in sys.argv
+    if not use_tray:
+        asyncio.run(main(port))
+        return
+
+    def serve():
+        try:
+            asyncio.run(main(port))
+        except Exception as exc:
+            log("proxy durdu:", type(exc).__name__, exc)
+            os._exit(1)
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    try:
+        run_tray()
+    except Exception as exc:
+        # Simge gosterilemese de proxy calismaya devam etsin.
+        log("simge gosterilemedi, simgesiz devam ediliyor:", type(exc).__name__, exc)
+        worker.join()
+    log("Cikis.")
+    os._exit(0)
+
+
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        start()
     except KeyboardInterrupt:
         pass

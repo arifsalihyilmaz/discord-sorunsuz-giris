@@ -1,4 +1,4 @@
-# Sürücüsüz Discord Proxy
+# Discord Sorunsuz Giriş
 
 Windows'ta Discord'a erişmek için çekirdek sürücüsü kullanmayan, yönetici izni
 istemeyen küçük bir yerel proxy. Tek dosya, yalnızca Python standart kütüphanesi.
@@ -35,9 +35,14 @@ yalnızca onu kullanan programların trafiğine dokunur.
 
 1. Bu depoyu indirin ve bir klasöre çıkarın.
 2. `Discord-Baslat.cmd` dosyasına çift tıklayın. Yönetici izni gerekmez.
-3. Küçültülmüş bir "Discord Proxy" penceresi açılır; yaklaşık 12 saniye sonra
-   Discord başlar.
-4. Proxy penceresi açık kaldıkça çalışır. Kapatmak için o pencereyi kapatın.
+3. Proxy pencere açmadan başlar ve sağ altta, saatin yanındaki bildirim
+   alanında kalkan biçimli bir simge olarak durur. Yaklaşık 12 saniye sonra
+   Discord açılır.
+4. Kapatmak için simgeye tıklayıp **Çıkış** seçin. Aynı menüden kayıt dosyasını
+   da açabilirsiniz.
+
+Windows yeni simgeleri çoğu zaman gizli simgeler bölümüne (saatin solundaki
+`^` oku) koyar; simgeyi oradan görev çubuğuna sürükleyebilirsiniz.
 
 Başlatıcı, açık olan Discord'u kapatıp yeniden açar; çünkü arka planda çalışan
 bir Discord proxy ayarını almaz.
@@ -88,7 +93,8 @@ filter cannot read. On startup it probes six sending strategies and picks the
 first one that reaches Discord.
 
 **Usage:** install Python 3.8+ on Windows, then double-click
-`Discord-Baslat.cmd`. It restarts Discord through the proxy. Diagnostics are
+`Discord-Baslat.cmd`. It restarts Discord through the proxy, which runs
+without a window as a system tray icon (click it for the exit menu). Diagnostics are
 written to `proxy.log`.
 
 **Limits:** tested on a single ISP line, where only the `multi` strategy worked.
